@@ -1,0 +1,32 @@
+/**
+ * The Leighton-Micali Hash Based Signature (LMS) requires
+ * an LM-OTS signature (Leighton-Micali One Time Signature).
+ * The LMS scheme relies on some of the internal functionality
+ * of the LM-OTS scheme. This module "re-exports" some of that
+ * functionality for the use of LMS. This is intended as a
+ * "private interface" only.
+ *
+ * Reference:
+ * [LMS] RFC 8554: Leighton-Micali Hash-Based Signatures
+ *       McGrew, Curcio, Fluhrer.
+ *       April 1, 2019.
+ *       @see https://doi.org/10.17487/RFC8554
+ *
+ * [NIST] NIST SP800-208: Recommendation for Stateful Hash Based Signature Schemes.
+ *        Cooper et. al.
+ *        October 2020
+ *        @see https://doi.org/10.6028/NIST.SP.800-208
+ *
+ * @copyright Galois, Inc.
+ * @author John Christensen <jchristensen@galois.com>
+ */
+interface module Primitive::Asymmetric::Signature::LM_OTS::LMSInterface where
+
+type p: #
+type n: #
+type constraint (fin p, fin n)
+
+/**
+ * Generate a LM-OTS private key with identifiers I and q.
+ */
+otsKeygen: [16][8] -> [32] -> [p][n][8] -> [24 + (p * n)][8]

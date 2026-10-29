@@ -20,17 +20,25 @@ module Primitive::Asymmetric::Signature::LMS::Specification where
 
 import interface Primitive::Asymmetric::Signature::LM_OTS::Parameters as ParameterOTS
 import interface Primitive::Asymmetric::Signature::LMS::Parameters as ParameterLMS
+import interface Primitive::Asymmetric::Signature::LM_OTS::LMSInterface as OTS
 import interface Primitive::Keyless::Hash::HashInterface
 
-/**
- * "Re-export" of LMS tree height.
+/*
+ * "Re-export" of LMS tree height, OTS p and n.
  */
 type h = ParameterLMS::h
+type p = ParameterOTS::p
+type n = ParameterOTS::n
 
 /**
  * The number of nodes in a perfect binary tree of height h.
  */
 type Nodes = 2 ^^ (h + 1) - 1
+
+/**
+ * The number of leaves in a perfect binary tree of height h.
+ */
+type Leaves = 2 ^^ h
 
 /**
  * Trees for our purposes are always perfect binary trees of
@@ -43,3 +51,31 @@ type Tree a = [Nodes]a
  * Thus, DigestLength / 8 is always an integer.
  */
 type m = DigestLength / 8
+
+interface constraint (OTS::n == ParameterOTS::n)
+interface constraint (OTS::p == ParameterOTS::p)
+
+/**
+ * An LMS private key is a collection of LM-OTS private keys for
+ * each leaf node. The LMS scheme is also stateful...each leaf
+ * node must be used at most once. We model the "current" signing
+ * leaf as an optional integer modulo the number of leaves. The current
+ * leaf is either the "current" signing leaf, or None if every leaf
+ * has been used.
+ *
+ * This particular representation is the choice of the Cryptol spec
+ * authors, rather than one that is stipulated by [LMS].
+ */
+type LMSPrivate = ([Leaves][24 + (p * n)][8], Option (Z Leaves))
+
+/**
+ * LMS private key generation. This corresponds to Algorithm 5 of [LMS].
+ * This generates a LM-OTS private key for each leaf of the tree.
+ *
+ * See Section 5.2 of [LMS].
+ */
+privateKeyGeneration: [16][8] -> [2 ^^ h][p][n][8] -> LMSPrivate
+privateKeyGeneration I xs = (otsKeys, q)
+    where
+        otsKeys = [OTS::otsKeygen I q' x | q' <- [0...] | x <- xs]
+        q = Some zero
