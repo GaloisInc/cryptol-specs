@@ -1,0 +1,49 @@
+/**
+ * The Leighton-Micali Hash Based Signature (LMS) is a stateful post-quantum
+ * singature scheme.
+ *
+ * Reference:
+ * [LMS] RFC 8554: Leighton-Micali Hash-Based Signatures
+ *       McGrew, Curcio, Fluhrer.
+ *       April 1, 2019.
+ *       @see https://doi.org/10.17487/RFC8554
+ *
+ * [NIST] NIST SP800-208: Recommendation for Stateful Hash Based Signature Schemes.
+ *        Cooper et. al.
+ *        October 2020
+ *        @see https://doi.org/10.6028/NIST.SP.800-208
+ *
+ * @copyright Galois, Inc.
+ * @author John Christensen <jchristensen@galois.com>
+ */
+interface module Primitive::Asymmetric::Signature::LMS::Parameters where
+
+/*
+ * Section 5.1 of [LMS] specifies that there is a parameter H that is a
+ * second-preimage resistant hash function that outputs m bytes. The RFC
+ * allows for this H to be different than the H used for the underlying
+ * LM-OTS hash function, also called H, but mentions that they SHOULD be
+ * the same. Instead of allowing H to be different, we omit the parameters
+ * m and H.
+ */
+
+/**
+ * The height of the hash tree upon which LMS relies.
+ */
+type h: #
+
+/**
+ * The leaf nodes of the tree are used for signing. The root of the tree
+ * is used as part of the public key. A non-zero height ensures the root
+ * is not a leaf.
+ *
+ * From a practical point of view, the RFC specifies discrete heights of
+ * 5, 10, 15, 20, and 25 anyway (see table 2 of Section 5.1 of [LMS]).
+ */
+type constraint (fin h, h > 0)
+
+/**
+ * The LMS typecode is distict from the typecode for the underlying
+ * LM-OTS.
+ */
+typecode: [32]
