@@ -1,0 +1,45 @@
+/**
+ * The Leighton-Micali Hash Based Signature (LMS) is a stateful post-quantum
+ * singature scheme.
+ *
+ * Reference:
+ * [LMS] RFC 8554: Leighton-Micali Hash-Based Signatures
+ *       McGrew, Curcio, Fluhrer.
+ *       April 1, 2019.
+ *       @see https://doi.org/10.17487/RFC8554
+ *
+ * [NIST] NIST SP800-208: Recommendation for Stateful Hash Based Signature Schemes.
+ *        Cooper et. al.
+ *        October 2020
+ *        @see https://doi.org/10.6028/NIST.SP.800-208
+ *
+ * @copyright Galois, Inc.
+ * @author John Christensen <jchristensen@galois.com>
+ */
+module Primitive::Asymmetric::Signature::LMS::Specification where
+
+import interface Primitive::Asymmetric::Signature::LM_OTS::Parameters as ParameterOTS
+import interface Primitive::Asymmetric::Signature::LMS::Parameters as ParameterLMS
+import interface Primitive::Keyless::Hash::HashInterface
+
+/**
+ * "Re-export" of LMS tree height.
+ */
+type h = ParameterLMS::h
+
+/**
+ * The number of nodes in a perfect binary tree of height h.
+ */
+type Nodes = 2 ^^ (h + 1) - 1
+
+/**
+ * Trees for our purposes are always perfect binary trees of
+ * height h.
+ */
+type Tree a = [Nodes]a
+
+/**
+ * The OTS interface demands byte aligned digest lengths.
+ * Thus, DigestLength / 8 is always an integer.
+ */
+type m = DigestLength / 8
