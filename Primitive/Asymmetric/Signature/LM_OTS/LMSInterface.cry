@@ -30,3 +30,8 @@ type constraint (fin p, fin n)
  * Generate a LM-OTS private key with identifiers I and q.
  */
 otsKeygen: [16][8] -> [32] -> [p][n][8] -> [24 + (p * n)][8]
+
+/**
+ * Generate a LM-OTS public key.
+ */
+otsPub: [24 + (p * n)][8] -> [24 + n][8]

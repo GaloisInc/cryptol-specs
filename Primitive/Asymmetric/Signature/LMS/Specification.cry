@@ -31,6 +31,11 @@ type p = ParameterOTS::p
 type n = ParameterOTS::n
 
 /**
+ * This constraint is "inherited" from the OTS restriction.
+ */
+interface constraint (DigestLength == 8 * n)
+
+/**
  * The number of nodes in a perfect binary tree of height h.
  */
 type Nodes = 2 ^^ (h + 1) - 1
@@ -47,6 +52,12 @@ type Leaves = 2 ^^ h
 type Tree a = [Nodes]a
 
 /**
+ * The LMS public key is a tree of m-byte values. Per the comments
+ * in the parameters module, this is equal to n.
+ */
+type LMSPublic = [24 + n][8]
+
+/**
  * The OTS interface demands byte aligned digest lengths.
  * Thus, DigestLength / 8 is always an integer.
  */
@@ -54,6 +65,14 @@ type m = DigestLength / 8
 
 interface constraint (OTS::n == ParameterOTS::n)
 interface constraint (OTS::p == ParameterOTS::p)
+
+/*
+ * These type constraints are from public key generation.
+ */
+interface constraint (width (8 * (24 + n * p)) < MessageUpperBound)
+interface constraint (32 >= width (max 1 Nodes - 1))
+interface constraint (width (8 * (46 + n)) < MessageUpperBound)
+interface constraint (width (8 * (22 + 2 * n)) < MessageUpperBound)
 
 /**
  * An LMS private key is a collection of LM-OTS private keys for
@@ -79,3 +98,95 @@ privateKeyGeneration I xs = (otsKeys, q)
     where
         otsKeys = [OTS::otsKeygen I q' x | q' <- [0...] | x <- xs]
         q = Some zero
+
+/**
+ * LMS public key generation. This is described in Section 5.3 of [LMS].
+ *
+ * This uses a 0-based index for the tree, which deviates from the RFC.
+ */
+publicKeyGeneration: [16][8] -> LMSPrivate -> LMSPublic
+publicKeyGeneration I (otsKeys, _) = u32str type0 # u32str type1 # I # T @ 0
+    where
+        T = generateTree I otsKeys
+        type0 = ParameterLMS::typecode
+        type1 = ParameterOTS::typecode
+
+private
+
+    /**
+     * Generate the hash tree. This is part of public key generation.
+     * See Section 5.3 of [LMS] for details. Most notably, this deviates
+     * from the RFC by 0-based indices for the tree.
+     */
+    generateTree: [16][8] -> [Leaves][24 + (p * n)][8] -> Tree ([n][8])
+    generateTree I otsKeys = T
+        where
+            // the hash of each private key.
+            OTS_PUB_HASH = map OTS::otsPub otsKeys
+
+            // The RFC uses a 1-based r. Here, we use a zero based r.
+            // We also use bespoke functions left and right child to compute
+            // the child indices, as opposed to dealing with the 1-based index.
+
+            T @ r = if (r + 1) >= 2 ^^ `h
+                    then H( I # u32str r # u16str D_LEAF # OTS_PUB_HASH @ (r + 1 - 2 ^^ `h ) )
+                    else H(I # u32str r # u16str D_INTR # T @ leftChild r # T @ rightChild r)
+
+    /**
+     * A constant used for leaf nodes when hashing. See Section 5.3
+     * of [LMS].
+     */
+    D_LEAF: [16]
+    D_LEAF = 0x8282
+
+    /**
+     * A constant used for internal (non-leaf) nodes when hashing. See
+     * Section 5.3 of [LMS].
+     */
+    D_INTR: [16]
+    D_INTR = 0x8383
+
+    /**
+     * The specification refers to a hash function H
+     * that works over byte strings. We use a hash interface
+     * that is bit-oriented, so this helper rejiggers that
+     * interface so that it works over byte strings.
+     *
+     * This also repackages the digest in bytes.
+     */
+    H: {l} (fin l, width (8 * l) < MessageUpperBound) => [l][8] -> [n][8]
+    H msg = split (hash (join msg))
+
+    /**
+     * The left child index of a given 0-based node.
+     *
+     * ```
+     * :check leftChild `{Integer} 0 == 1
+     * :check leftChild `{Integer} 1 == 3
+     * ```
+     */
+    leftChild: {ix} (Ring ix, Literal 2 ix) => ix -> ix
+    leftChild r = 2 * r + 1
+
+    /**
+     * The right child index of a given 0-based node.
+     *
+     * ```
+     * :check rightChild `{Integer} 0 == 2
+     * :check rightChild `{Integer} 1 == 4
+     * ```
+     */
+    rightChild: {ix} (Ring ix, Literal 2 ix) => ix -> ix
+    rightChild r = 2 * (r + 1)
+
+    /**
+     * Convert a u32 to a byte string.
+     */
+    u32str: [32] -> [4][8]
+    u32str = split
+
+    /**
+     * Convert a u16 to a byte string.
+     */
+    u16str: [16] -> [2][8]
+    u16str = split
