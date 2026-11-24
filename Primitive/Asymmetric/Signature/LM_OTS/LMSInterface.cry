@@ -32,6 +32,13 @@ type constraint (fin p, fin n)
 otsKeygen: [16][8] -> [32] -> [p][n][8] -> [24 + (p * n)][8]
 
 /**
- * Generate a LM-OTS public key.
+ * Generate a LM-OTS public key without the typecode and
+ * identifier (e.g., just the value K from Algorithm 1).
  */
-otsPub: [24 + (p * n)][8] -> [24 + n][8]
+otsPub: [24 + (p * n)][8] -> [n][8]
+
+/**
+ * Sign a message. If the message cannot be signed (e.g.,
+ * if the message is too long) return None.
+ */
+otsSign: {m} () => [24 + (p * n)][8] -> [m][8] -> [n][8] -> Option ([4 + n + p * n][8])

@@ -87,6 +87,8 @@ interface constraint (width (8 * (22 + 2 * n)) < MessageUpperBound)
  */
 type LMSPrivate = ([Leaves][24 + (p * n)][8], Option (Z Leaves))
 
+type SignatureLen = 12 + (n + p * n + h * n)
+
 /**
  * LMS private key generation. This corresponds to Algorithm 5 of [LMS].
  * This generates a LM-OTS private key for each leaf of the tree.
@@ -111,7 +113,103 @@ publicKeyGeneration I (otsKeys, _) = u32str type0 # u32str type1 # I # T @ 0
         type0 = ParameterLMS::typecode
         type1 = ParameterOTS::typecode
 
+/**
+ * LMS signature generation. LMS is a stateful signature scheme, so
+ * each leaf node should be used for signing only once. We model this
+ * by incrementing the leaf used for signing each time a message is
+ * successfully signed. Note that this doesn't prevent a user from
+ * just passing in the "old" signing leaf again, though. Please see
+ * Section 5.4.1 of [LMS] for a discussion of requirements surrounding
+ * leaf update for safe production implementations.
+ *
+ * Note that the LM-OTS signature scheme has a maximum message length
+ * implied by the maximum message length allowed by the underlying hash.
+ * We do not expose this constraint explicitly, instead allowing that
+ * OTS implementation to fail with an error value if the message is
+ * "too long". This is not addressed in [LMS] and is a choice of the
+ * author of this formal specification.
+ *
+ * Section 5.4 of [LMS] offers a discussion of time-space trade-offs
+ * a production implementation may utilize to compute the path from
+ * leaf node to tree root. This formalization assumes that the tree
+ * has been pre-generated. We do not check that the provided tree
+ * is the output of the tree generation for the given tree identifier
+ * I and list of OTS keys.
+ *
+ * Finally, the OTS signature interface presumes that I and q are read
+ * from the OTS key rather than provided externally. That is, we presume
+ * that the qth OTS private key indeed has a "q" value of q.
+ */
+signatureGeneration: {l} () => LMSPrivate -> Tree ([n][8]) -> [l][8] -> [n][8] -> (Option ([SignatureLen][8]), LMSPrivate)
+signatureGeneration (otsKeys, qOpt) tree message C = if qOk /\ sigOk
+                                                     then (Some lmsSignature, (otsKeys, updateLeaf qOpt))
+                                                     else (None, (otsKeys, qOpt))
+    where
+        (qOk, q) = case qOpt of
+                    None -> (False, zero)
+                    Some leaf -> (True, leaf)
+
+        q32 = fromInteger (fromZ q) : [32]
+        otsKey = otsKeys @ q32
+
+        (sigOk, lmots_sig) = case OTS::otsSign otsKey message C of
+                                None -> (False, zero)
+                                Some s -> (True, s)
+
+        pathToRoot = join (path tree q)
+        lmsSignature = u32str q32 # lmots_sig # u32str (ParameterLMS::typecode) # pathToRoot
+
 private
+
+    /**
+     * Algorithm 6: LMS Signature Verification.
+     *
+     * Described in Section 5.4.2 of [LMS].
+     */
+    verifySignature: {l} () => LMSPublic -> [l][8] -> [SignatureLen][8] -> _
+    verifySignature publicKey message signature = undefined
+        where
+            // 1. If the public key is not at least 8 bytes long, return INVALID.
+            // - Omitted.
+
+            // 2. Parse the public key.
+            // Please note that we do not fully validate the public key.
+            // The public key will be the correct size because of the
+            // Cryptol type system, but we do not otherwise validate
+            // that the typecodes match.
+
+            (lmsType, otsType, I, T_1) = parsePublic publicKey
+
+            // 3. Compute the LMS public key candidate and check against
+            // the expected value (T_1).
+            candidate = computeCandidate
+
+    /**
+     * Algorithm 6a: Computing an LMS Public Key Candidate from a Signature,
+     * Message, Identifier, and Algorithm Typecodes.
+     *
+     * See Section 5.4.2 of [LMS].
+     */
+    computeCandidate = undefined
+
+
+    /**
+     * Parse the LMS public key. Note that we do not validate that
+     * the LMS and OTS typecodes actually match the ones from the public
+     * key.
+     */
+    parsePublic: [24 + n][8] -> ([32], [32], [16][8], [n][8])
+    parsePublic (type0 # type1 # I # pubHash) = (join type0, join type1, I, pubHash)
+
+    /**
+     * Update the signing leaf.
+     */
+    updateLeaf: Option (Z Leaves) -> Option (Z Leaves)
+    updateLeaf q = case q of
+                    None -> None
+                    Some x -> if x + 1 == zero
+                              then None
+                              else Some (x + 1)
 
     /**
      * Generate the hash tree. This is part of public key generation.
@@ -193,13 +291,26 @@ private
                else (r - 1) / 2
 
     /**
-     * The path through a tree from some leaf node to the root
-     * via each node's parent.
+     * The sibling of a node. This function errors if it is called
+     * on the root node.
      */
-    path: {a} () => Tree a -> Z Leaves -> [h + 1]a
+    sibling: {ix} (Integral ix, Literal 1 ix, Literal 2 ix, Eq ix) => ix -> ix
+    sibling r = if r == 0
+                then error "The root has no sibling."
+                else if (r % 2) == 1
+                     then r + 1
+                     else r - 1
+
+    /**
+     * The "sibling path" through a tree from some leaf node to the root
+     * via each node's parent. That is, the caller specifies the leaf,
+     * and this function collects the values from the sibling nodes along
+     * the path from the specified leaf to the root.
+     */
+    path: {a} () => Tree a -> Z Leaves -> [h]a
     path tree leaf = take nodes
         where
-            nodes = [tree @ i | i <- iterate parent nodeIx]
+            nodes = [tree @ (sibling i) | i <- iterate parent nodeIx]
 
             // Cryptol disallows index by Z types.
             // We treat this integer as a bitvector instead.
