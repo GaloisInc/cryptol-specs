@@ -180,6 +180,41 @@ private
     rightChild r = 2 * (r + 1)
 
     /**
+     * The parent index of a given 0-based node. This function
+     * errors if the parent node of the root (zero node) is requested.
+     *
+     * ```
+     * :check parent 6 == 2
+     * ```
+     */
+    parent: {ix} (Integral ix, Literal 2 ix, Eq ix) => ix -> ix
+    parent r = if r == 0
+               then error "The root has no parent."
+               else (r - 1) / 2
+
+    /**
+     * The path through a tree from some leaf node to the root
+     * via each node's parent.
+     */
+    path: {a} () => Tree a -> Z Leaves -> [h + 1]a
+    path tree leaf = take nodes
+        where
+            nodes = [tree @ i | i <- iterate parent nodeIx]
+
+            // Cryptol disallows index by Z types.
+            // We treat this integer as a bitvector instead.
+            //
+            // Note that interface constraints above mean
+            // we could treat ix as [32] (see also the
+            // signature definition, which encodes q as
+            // a 32-bit value).
+
+            type ix = [width Nodes]
+            leafIx = fromInteger (fromZ leaf) : ix
+            nodeIx = leafIx + `(Leaves - 1)
+
+
+    /**
      * Convert a u32 to a byte string.
      */
     u32str: [32] -> [4][8]
