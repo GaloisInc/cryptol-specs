@@ -186,13 +186,12 @@ generateTree I otsKeys = T
         // the hash of each private key.
         OTS_PUB_HASH = map OTS::otsPub otsKeys
 
-        // The RFC uses a 1-based r. Here, we use a zero based r.
-        // We also use bespoke functions left and right child to compute
-        // the child indices, as opposed to dealing with the 1-based index.
+        // Tree storage uses 0-based indices, while the node number included
+        // in each hash input is the RFC's 1-based r value.
 
         T @ r = if (r + 1) >= 2 ^^ `h
-                then H( I # u32str r # u16str D_LEAF # OTS_PUB_HASH @ (r + 1 - 2 ^^ `h ) )
-                else H(I # u32str r # u16str D_INTR # T @ leftChild r # T @ rightChild r)
+                then H( I # u32str (r + 1) # u16str D_LEAF # OTS_PUB_HASH @ (r + 1 - 2 ^^ `h ) )
+                else H( I # u32str (r + 1) # u16str D_INTR # T @ leftChild r # T @ rightChild r)
 
 /**
  * Algorithm 6: LMS Signature Verification.
@@ -266,25 +265,22 @@ private
             Kc = OTS::otsPubFromSig lmotsSignature message otsType I q
 
             // 4. Compute the candidate LMS root value Tc.
-            //
-            // This module represents tree nodes with 0-based indices, unlike
-            // the 1-based node number used in the RFC.
             computeRoot key = Tc
                 where
-                    node_num = `(Leaves - 1) + q
+                    node_num = `Leaves + q
                     tmp = H(I # u32str node_num # u16str D_LEAF # key)
 
                     (_, Tc) = foldl nextNode (node_num, tmp) authPath
 
                     nextNode (currentNode, currentHash) path_i = (parent_num, next_tmp)
                         where
-                            parent_num = parent currentNode
-                            // In this module's 0-based tree, odd nodes are
-                            // left children and even nodes are right children.
-                            // This is the reverse of the RFC's 1-based parity.
+                            parent_num = currentNode / 2
+                            // Here currentNode uses RFC numbering: odd nodes
+                            // are right children and even nodes are left
+                            // children.
                             next_tmp = if (currentNode % 2) == 1
-                                       then H(I # u32str parent_num # u16str D_INTR # currentHash # path_i)
-                                       else H(I # u32str parent_num # u16str D_INTR # path_i # currentHash)
+                                       then H(I # u32str parent_num # u16str D_INTR # path_i # currentHash)
+                                       else H(I # u32str parent_num # u16str D_INTR # currentHash # path_i)
 
     /**
      * Parse the LMS signature.  The type system ensures that the signature

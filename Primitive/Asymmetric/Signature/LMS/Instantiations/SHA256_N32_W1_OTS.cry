@@ -29,3 +29,8 @@ otsPubFromSig:
     {m} (fin m, width (8 * (22 + m + n)) < MessageUpperBound)
     => [4 + n + p * n][8] -> [m][8] -> [32] -> [16][8] -> [32] -> Option ([n][8])
 otsPubFromSig = LM_OTS::otsPubFromSig
+
+otsKeygenFromSeed:
+    {m} (fin m, 1 + width (8 * (23 + m)) <= MessageUpperBound)
+    => [16][8] -> [32] -> [m][8] -> [p * n][8]
+otsKeygenFromSeed = LM_OTS::pseudoRandomKeyGeneration
