@@ -171,6 +171,30 @@ signatureGeneration (otsKeys, qOpt) tree message C = if qOk /\ sigOk
         lmsSignature = u32str q32 # lmots_sig # u32str (ParameterLMS::typecode) # pathToRoot
 
 /**
+ * Generate the hash tree. This is part of public key generation.
+ * See Section 5.3 of [LMS] for details. Most notably, this deviates
+ * from the RFC by 0-based indices for the tree.
+ *
+ * This is in the "public API" because signature generation here expects
+ * a tree, rather than a private key.
+ *
+ * The second argument should be the OTS key component of the private key.
+ */
+generateTree: [16][8] -> [Leaves][24 + (p * n)][8] -> Tree ([n][8])
+generateTree I otsKeys = T
+    where
+        // the hash of each private key.
+        OTS_PUB_HASH = map OTS::otsPub otsKeys
+
+        // The RFC uses a 1-based r. Here, we use a zero based r.
+        // We also use bespoke functions left and right child to compute
+        // the child indices, as opposed to dealing with the 1-based index.
+
+        T @ r = if (r + 1) >= 2 ^^ `h
+                then H( I # u32str r # u16str D_LEAF # OTS_PUB_HASH @ (r + 1 - 2 ^^ `h ) )
+                else H(I # u32str r # u16str D_INTR # T @ leftChild r # T @ rightChild r)
+
+/**
  * Algorithm 6: LMS Signature Verification.
  *
  * Described in Section 5.4.2 of [LMS].
@@ -288,25 +312,6 @@ private
                     Some x -> if x + 1 == zero
                               then None
                               else Some (x + 1)
-
-    /**
-     * Generate the hash tree. This is part of public key generation.
-     * See Section 5.3 of [LMS] for details. Most notably, this deviates
-     * from the RFC by 0-based indices for the tree.
-     */
-    generateTree: [16][8] -> [Leaves][24 + (p * n)][8] -> Tree ([n][8])
-    generateTree I otsKeys = T
-        where
-            // the hash of each private key.
-            OTS_PUB_HASH = map OTS::otsPub otsKeys
-
-            // The RFC uses a 1-based r. Here, we use a zero based r.
-            // We also use bespoke functions left and right child to compute
-            // the child indices, as opposed to dealing with the 1-based index.
-
-            T @ r = if (r + 1) >= 2 ^^ `h
-                    then H( I # u32str r # u16str D_LEAF # OTS_PUB_HASH @ (r + 1 - 2 ^^ `h ) )
-                    else H(I # u32str r # u16str D_INTR # T @ leftChild r # T @ rightChild r)
 
     /**
      * A constant used for leaf nodes when hashing. See Section 5.3
