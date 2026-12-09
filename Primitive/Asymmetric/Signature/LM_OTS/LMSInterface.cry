@@ -1,0 +1,72 @@
+/**
+ * The Leighton-Micali Hash Based Signature (LMS) requires
+ * an LM-OTS signature (Leighton-Micali One Time Signature).
+ * The LMS scheme relies on some of the internal functionality
+ * of the LM-OTS scheme. This module "re-exports" some of that
+ * functionality for the use of LMS. This is intended as a
+ * "private interface" only.
+ *
+ * Reference:
+ * [LMS] RFC 8554: Leighton-Micali Hash-Based Signatures
+ *       McGrew, Curcio, Fluhrer.
+ *       April 1, 2019.
+ *       @see https://doi.org/10.17487/RFC8554
+ *
+ * [NIST] NIST SP800-208: Recommendation for Stateful Hash Based Signature Schemes.
+ *        Cooper et. al.
+ *        October 2020
+ *        @see https://doi.org/10.6028/NIST.SP.800-208
+ *
+ * @copyright Galois, Inc.
+ * @author John Christensen <jchristensen@galois.com>
+ */
+interface module Primitive::Asymmetric::Signature::LM_OTS::LMSInterface where
+
+type p: #
+type n: #
+type MessageUpperBound: #
+type constraint (fin p, fin n)
+
+/**
+ * Generate a LM-OTS private key with identifiers I and q.
+ */
+otsKeygen: [16][8] -> [32] -> [p][n][8] -> [24 + (p * n)][8]
+
+/**
+ * Generate a LM-OTS public key without the typecode and
+ * identifier (e.g., just the value K from Algorithm 1).
+ */
+otsPub: [24 + (p * n)][8] -> [n][8]
+
+/**
+ * Sign a message. If the message cannot be signed (e.g.,
+ * if the message is too long) return None.
+ */
+otsSign:
+    {m} (fin m, width (8 * (22 + m + n)) < MessageUpperBound)
+    => [24 + (p * n)][8] -> [m][8] -> [n][8] -> Option ([4 + n + p * n][8])
+
+/**
+ * Compute the LM-OTS public key candidate from an LM-OTS signature.
+ *
+ * This corresponds to Algorithm 4b.  The candidate is absent when the
+ * signature typecode does not match the supplied OTS typecode.
+ */
+otsPubFromSig:
+    {m} (fin m, width (8 * (22 + m + n)) < MessageUpperBound)
+    => [4 + n + p * n][8] -> [m][8] -> [32] -> [16][8] -> [32] -> Option ([n][8])
+
+/**
+ * Pseudorandomly generate the LM-OTS private-key elements from a seed.
+ *
+ * This corresponds to Appendix A of RFC 8554.
+ *
+ * This type signature is valid for any satisfactory m; Section 5.2 of [LMS]
+ * states that if this is used to generate LMS private keys, the SEED should
+ * be both randomly generated (which we cannot check) and at least `m` bytes
+ * long, where `m` is the output length of the LMS hash function. We rely
+ * on the caller to enforce this.
+ */
+otsKeygenFromSeed:
+    {m} (fin m, 1 + width (8 * (23 + m)) <= MessageUpperBound)
+    => [16][8] -> [32] -> [m][8] -> [p * n][8]

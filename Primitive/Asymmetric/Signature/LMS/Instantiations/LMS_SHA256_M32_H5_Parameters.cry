@@ -1,0 +1,12 @@
+/**
+ * Parameters for LMS_SHA256_M32_H5.
+ *
+ * [LMS] RFC 8554, Section 5, Table 2.
+ *
+ * @copyright Galois, Inc.
+ * @author John Christensen <jchristensen@galois.com>
+ */
+module Primitive::Asymmetric::Signature::LMS::Instantiations::LMS_SHA256_M32_H5_Parameters where
+
+type h = 5
+typecode = 0x00000005 : [32]
