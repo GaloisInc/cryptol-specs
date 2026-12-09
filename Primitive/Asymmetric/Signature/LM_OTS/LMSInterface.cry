@@ -60,6 +60,12 @@ otsPubFromSig:
  * Pseudorandomly generate the LM-OTS private-key elements from a seed.
  *
  * This corresponds to Appendix A of RFC 8554.
+ *
+ * This type signature is valid for any satisfactory m; Section 5.2 of [LMS]
+ * states that if this is used to generate LMS private keys, the SEED should
+ * be both randomly generated (which we cannot check) and at least `m` bytes
+ * long, where `m` is the output length of the LMS hash function. We rely
+ * on the caller to enforce this.
  */
 otsKeygenFromSeed:
     {m} (fin m, 1 + width (8 * (23 + m)) <= MessageUpperBound)
