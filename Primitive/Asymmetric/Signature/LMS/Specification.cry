@@ -65,6 +65,7 @@ type m = DigestLength / 8
 
 interface constraint (OTS::n == ParameterOTS::n)
 interface constraint (OTS::p == ParameterOTS::p)
+interface constraint (OTS::MessageUpperBound == MessageUpperBound)
 
 /*
  * These type constraints are from public key generation.
@@ -73,6 +74,13 @@ interface constraint (width (8 * (24 + n * p)) < MessageUpperBound)
 interface constraint (32 >= width (max 1 Nodes - 1))
 interface constraint (width (8 * (46 + n)) < MessageUpperBound)
 interface constraint (width (8 * (22 + 2 * n)) < MessageUpperBound)
+
+/**
+ * We have to index over each leaf. We treat this as a 32-bit value
+ * in a variety of places. Thus, the tree must be less than height
+ * 32.
+ */
+interface constraint (h < 32)
 
 /**
  * An LMS private key is a collection of LM-OTS private keys for
@@ -140,7 +148,10 @@ publicKeyGeneration I (otsKeys, _) = u32str type0 # u32str type1 # I # T @ 0
  * from the OTS key rather than provided externally. That is, we presume
  * that the qth OTS private key indeed has a "q" value of q.
  */
-signatureGeneration: {l} () => LMSPrivate -> Tree ([n][8]) -> [l][8] -> [n][8] -> (Option ([SignatureLen][8]), LMSPrivate)
+signatureGeneration:
+    {l}
+    (fin l, width (8 * (22 + l + n)) < MessageUpperBound)
+    => LMSPrivate -> Tree ([n][8]) -> [l][8] -> [n][8] -> (Option ([SignatureLen][8]), LMSPrivate)
 signatureGeneration (otsKeys, qOpt) tree message C = if qOk /\ sigOk
                                                      then (Some lmsSignature, (otsKeys, updateLeaf qOpt))
                                                      else (None, (otsKeys, qOpt))
@@ -159,30 +170,35 @@ signatureGeneration (otsKeys, qOpt) tree message C = if qOk /\ sigOk
         pathToRoot = join (path tree q)
         lmsSignature = u32str q32 # lmots_sig # u32str (ParameterLMS::typecode) # pathToRoot
 
+/**
+ * Algorithm 6: LMS Signature Verification.
+ *
+ * Described in Section 5.4.2 of [LMS].
+ */
+verifySignature:
+    {l}
+    (fin l, width (8 * (22 + l + n)) < MessageUpperBound)
+    => LMSPublic -> [l][8] -> [SignatureLen][8] -> Bit
+verifySignature publicKey message signature = case candidate of
+                                                None    -> False
+                                                Some tc -> tc == T_1
+    where
+        // 1. If the public key is not at least 8 bytes long, return INVALID.
+        // - Omitted.
+
+        // 2. Parse the public key.
+        // Please note that we do not fully validate the public key.
+        // The public key will be the correct size because of the
+        // Cryptol type system, but we do not otherwise validate
+        // that the typecodes match.
+
+        (lmsType, otsType, I, T_1) = parsePublic publicKey
+
+        // 3. Compute the LMS public key candidate and check against
+        // the expected value (T_1).
+        candidate = computeCandidate signature message lmsType otsType I
+
 private
-
-    /**
-     * Algorithm 6: LMS Signature Verification.
-     *
-     * Described in Section 5.4.2 of [LMS].
-     */
-    verifySignature: {l} () => LMSPublic -> [l][8] -> [SignatureLen][8] -> _
-    verifySignature publicKey message signature = undefined
-        where
-            // 1. If the public key is not at least 8 bytes long, return INVALID.
-            // - Omitted.
-
-            // 2. Parse the public key.
-            // Please note that we do not fully validate the public key.
-            // The public key will be the correct size because of the
-            // Cryptol type system, but we do not otherwise validate
-            // that the typecodes match.
-
-            (lmsType, otsType, I, T_1) = parsePublic publicKey
-
-            // 3. Compute the LMS public key candidate and check against
-            // the expected value (T_1).
-            candidate = computeCandidate
 
     /**
      * Algorithm 6a: Computing an LMS Public Key Candidate from a Signature,
@@ -190,8 +206,70 @@ private
      *
      * See Section 5.4.2 of [LMS].
      */
-    computeCandidate = undefined
+    computeCandidate:
+        {l}
+        (fin l, width (8 * (22 + l + n)) < MessageUpperBound)
+        => [SignatureLen][8] -> [l][8] -> [32] -> [32] -> [16][8] -> Option ([n][8])
+    computeCandidate signature message pubtype otsType I = if badType \/ badQ
+                                                            then None
+                                                            else case Kc of
+                                                                None -> None
+                                                                Some key -> Some (computeRoot key)
+        where
+            // 1. If the signature is not at least eight bytes long,
+            // return INVALID.
+            // - Omitted.
 
+            // 2. Parse sigtype, q, lmots_signature, and path from the
+            // signature.  Their lengths are enforced by SignatureLen.
+            (q, lmotsSignature, sigtype, authPath) = parseSignature signature
+
+            // 2c. If otssigtype is not the OTS typecode from the public key,
+            // return INVALID.
+            // - Omitted.
+            // Also note that this is baked into the lmotsSignature, which
+            // we don't unpack.
+
+            // 2g. If sigtype is not the LMS typecode from the public key,
+            // return INVALID.
+            badType = sigtype != pubtype
+
+            // 2i. If q >= 2^h, return INVALID.
+            badQ = q >= `Leaves
+
+            // 3. Kc = candidate public key computed by applying Algorithm 4b.
+            // The interface _should_ check the omitted check 2c here.
+            Kc = OTS::otsPubFromSig lmotsSignature message otsType I q
+
+            // 4. Compute the candidate LMS root value Tc.
+            //
+            // This module represents tree nodes with 0-based indices, unlike
+            // the 1-based node number used in the RFC.
+            computeRoot key = Tc
+                where
+                    node_num = `(Leaves - 1) + q
+                    tmp = H(I # u32str node_num # u16str D_LEAF # key)
+
+                    (_, Tc) = foldl nextNode (node_num, tmp) authPath
+
+                    nextNode (currentNode, currentHash) path_i = (parent_num, next_tmp)
+                        where
+                            parent_num = parent currentNode
+                            // In this module's 0-based tree, odd nodes are
+                            // left children and even nodes are right children.
+                            // This is the reverse of the RFC's 1-based parity.
+                            next_tmp = if (currentNode % 2) == 1
+                                       then H(I # u32str parent_num # u16str D_INTR # currentHash # path_i)
+                                       else H(I # u32str parent_num # u16str D_INTR # path_i # currentHash)
+
+    /**
+     * Parse the LMS signature.  The type system ensures that the signature
+     * has the lengths implied by the selected LMS and LM-OTS parameters.
+     */
+    parseSignature:
+        [SignatureLen][8] -> ([32], [4 + n + p * n][8], [32], [h][n][8])
+    parseSignature (q # lmotsSignature # sigtype # flatPath) =
+        (join q, lmotsSignature, join sigtype, split flatPath)
 
     /**
      * Parse the LMS public key. Note that we do not validate that

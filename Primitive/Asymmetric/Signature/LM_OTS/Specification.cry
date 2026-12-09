@@ -185,6 +185,20 @@ verifySignature s m p = case verify s m p of
                             INVALID -> False
 
 /**
+ * Compute the LM-OTS public key candidate from a signature.
+ *
+ * This is Algorithm 4b, but exposed to external callers.
+ * In particular, this is used by the LMS interface.
+ */
+otsPubFromSig:
+    {m}
+    (fin m, width (8 * (22 + m + n)) < MessageUpperBound)
+    => [SignatureLen][8] -> [m][8] -> Typecode -> [16][8] -> [32] -> Option ([n][8])
+otsPubFromSig signature message pubtype I q = case computeKc signature message pubtype I q of
+                                                Err _ -> None
+                                                Ok kc -> Some kc
+
+/**
  * Appendix A of [LMS] specifies a way to pseudorandomly generate
  * an LMS key from an m-byte value. This relies on the H for LM-OTS,
  * and the generation of "many" LM-OTS private keys (one for each leaf).

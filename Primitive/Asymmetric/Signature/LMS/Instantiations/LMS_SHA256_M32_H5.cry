@@ -1,0 +1,17 @@
+/**
+ * Instantiation of LMS_SHA256_M32_H5.
+ *
+ * [LMS] RFC 8554, Section 5, Table 2.
+ *
+ * @copyright Galois, Inc.
+ * @author John Christensen <jchristensen@galois.com>
+ */
+module Primitive::Asymmetric::Signature::LMS::Instantiations::LMS_SHA256_M32_H5 =
+    Primitive::Asymmetric::Signature::LMS::Specification
+        {
+          HashInterface = Primitive::Asymmetric::Signature::LM_OTS::Parameters::SHA256_FFI
+        , ParameterOTS = Primitive::Asymmetric::Signature::LM_OTS::Parameters::N32_W1
+        , ParameterLMS =
+            Primitive::Asymmetric::Signature::LMS::Instantiations::LMS_SHA256_M32_H5_Parameters
+        , OTS = Primitive::Asymmetric::Signature::LMS::Instantiations::SHA256_N32_W1_OTS
+        }

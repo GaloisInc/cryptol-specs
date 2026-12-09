@@ -24,6 +24,7 @@ interface module Primitive::Asymmetric::Signature::LM_OTS::LMSInterface where
 
 type p: #
 type n: #
+type MessageUpperBound: #
 type constraint (fin p, fin n)
 
 /**
@@ -41,4 +42,16 @@ otsPub: [24 + (p * n)][8] -> [n][8]
  * Sign a message. If the message cannot be signed (e.g.,
  * if the message is too long) return None.
  */
-otsSign: {m} () => [24 + (p * n)][8] -> [m][8] -> [n][8] -> Option ([4 + n + p * n][8])
+otsSign:
+    {m} (fin m, width (8 * (22 + m + n)) < MessageUpperBound)
+    => [24 + (p * n)][8] -> [m][8] -> [n][8] -> Option ([4 + n + p * n][8])
+
+/**
+ * Compute the LM-OTS public key candidate from an LM-OTS signature.
+ *
+ * This corresponds to Algorithm 4b.  The candidate is absent when the
+ * signature typecode does not match the supplied OTS typecode.
+ */
+otsPubFromSig:
+    {m} (fin m, width (8 * (22 + m + n)) < MessageUpperBound)
+    => [4 + n + p * n][8] -> [m][8] -> [32] -> [16][8] -> [32] -> Option ([n][8])

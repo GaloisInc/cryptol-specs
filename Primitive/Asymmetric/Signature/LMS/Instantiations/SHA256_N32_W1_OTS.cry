@@ -1,0 +1,31 @@
+/**
+ * The "LMS interface" to LM-OTS.
+ *
+ * @copyright Galois, Inc.
+ * @author John Christensen <jchristensen@galois.com>
+ */
+module Primitive::Asymmetric::Signature::LMS::Instantiations::SHA256_N32_W1_OTS where
+
+import Primitive::Asymmetric::Signature::LM_OTS::Instantiations::SHA256_N32_W1 as LM_OTS
+import Primitive::Asymmetric::Signature::LM_OTS::Parameters::N32_W1 as Parameters
+import Primitive::Asymmetric::Signature::LM_OTS::Parameters::SHA256_FFI as Hash
+
+type p = Parameters::p
+type n = Parameters::n
+type MessageUpperBound = Hash::MessageUpperBound
+
+otsKeygen: [16][8] -> [32] -> [p][n][8] -> [24 + (p * n)][8]
+otsKeygen = LM_OTS::privateKeyGeneration
+
+otsPub: [24 + (p * n)][8] -> [n][8]
+otsPub privateKey = drop`{24} (LM_OTS::publicKeyGeneration privateKey)
+
+otsSign:
+    {m} (fin m, width (8 * (22 + m + n)) < MessageUpperBound)
+    => [24 + (p * n)][8] -> [m][8] -> [n][8] -> Option ([4 + n + p * n][8])
+otsSign privateKey message C = Some (LM_OTS::signatureGeneration privateKey message C)
+
+otsPubFromSig:
+    {m} (fin m, width (8 * (22 + m + n)) < MessageUpperBound)
+    => [4 + n + p * n][8] -> [m][8] -> [32] -> [16][8] -> [32] -> Option ([n][8])
+otsPubFromSig = LM_OTS::otsPubFromSig
