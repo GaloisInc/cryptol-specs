@@ -113,6 +113,9 @@ privateKeyGeneration I xs = (otsKeys, q)
  * LMS public key generation. This is described in Section 5.3 of [LMS].
  *
  * This uses a 0-based index for the tree, which deviates from the RFC.
+ *
+ * This implementation does not validate that the tree identifier I is
+ * the same as the I embedded in the OTS keys.
  */
 publicKeyGeneration: [16][8] -> LMSPrivate -> LMSPublic
 publicKeyGeneration I (otsKeys, _) = u32str type0 # u32str type1 # I # T @ 0
@@ -177,6 +180,9 @@ signatureGeneration (otsKeys, qOpt) tree message C = if qOk /\ sigOk
  *
  * This is in the "public API" because signature generation here expects
  * a tree, rather than a private key.
+ *
+ * The first argument is the tree identifier. This should be the same
+ * as the identifier used for public and private key generation.
  *
  * The second argument should be the OTS key component of the private key.
  */
